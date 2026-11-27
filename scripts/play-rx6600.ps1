@@ -13,18 +13,29 @@
 #   scripts\play-rx6600.ps1 -Shaders   translate every shader of the game ahead (minutes; once per translator version)
 #   scripts\play-rx6600.ps1 -Warm      make the pipelines earlier runs drew with (after a first run; again after a
 #                                      driver or translator change)
+#   -Output 1664x936|1920x1080|native  the size the title renders to (default 1280x720, see below; native: the
+#                                      Series S profile's own 1920x1080 path, VICTORY_OUTPUT unset)
 #   -Overlap                           leave VICTORY_LATE_WAIT unset (lists stay running on the card past the title's
-#                                      next submission): close-up faces and skin go missing (see below)
+#                                      next submission): close-up faces and skin can go missing (see below), but at
+#                                      1280x720 a median 87 ms a frame (11.5 fps, p90 305 ms) against 146 ms (6.9 fps,
+#                                      p90 234 ms) without it, same save and minutes. scripts\play-rx6600-fast.cmd
 #   -More @{VICTORY_X='1'}             other settings on top
 #
 # VICTORY_LATE_WAIT=0 is set by default. Issue #546 (Ryzen 5 5600): close-up skin and faces missing with it unset,
 # drawn with it at 0, because descriptor slots the title rewrites are no longer read by lists still in the air
 # (issue #545). Measured here (RX 6600, prison prologue): faces drawn, 4.7-6.8 fps and 50-65 ms of GPU a frame,
 # against faces missing, about 3.8 fps and 177 ms of GPU with it unset.
+#
+# VICTORY_OUTPUT=1280x720 is set by default. Unattended runs from the same save, the same 4 minutes of the prison
+# prologue (world frames, median): native 332 ms (3.0 fps, 219 ms of GPU a frame), 1280x720 146 ms (6.9 fps, 48 ms
+# of GPU). With 8 GB the smaller targets leave room on the card for what was read over the bus. Measured the same
+# way and kept out: VICTORY_LATE_WAIT=1 347 ms, VICTORY_PORT_CONSTANTS=0 350 ms; VICTORY_LANE_CORE,
+# VICTORY_PORT_JOURNAL and VICTORY_MAP_THREADS within 4 % either way (VICTORY_AB at the native size).
 param(
     [string]$Exe = 'C:\Users\sayad\Downloads\Game test\game_scarlett_master.exe',
     [switch]$Shaders,
     [switch]$Warm,
+    [ValidateSet('1280x720', '1664x936', '1920x1080', 'native')][string]$Output = '1280x720',
     [switch]$Overlap,
     [hashtable]$More = @{}
 )
@@ -40,6 +51,7 @@ $rx6600 = @{
     VICTORY_PIPELINE_BOOK = '1'
 }
 if (-not $Overlap) { $rx6600.VICTORY_LATE_WAIT = '0' }
+if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
 # Before each start the title's saves are copied to <data_dir>\..\save-backups\<time>, so that a crash or a
