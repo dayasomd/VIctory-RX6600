@@ -1,0 +1,94 @@
+# Starts the title on an RX 6600 (8 GB, RDNA 2) with a Ryzen 5 5600 and 32 GB of RAM.
+#
+# The settings are play.ps1's -Rdna2 block (pull request #620, measured on an RX 6750 XT with 12 GB)
+# with what an 8 GB card needs (issue #529, measured on an RTX 5060 with 8 GB):
+#   - no fixed texture budget: -Rdna2's 6144 MB is half of a 12 GB card; unset, the copies stay under
+#     nine tenths of what Windows gives the process (crates/victory-gpu/src/resource.rs, `room`)
+#   - title buffers from 64 KiB on copied to the card, at most 1024 MB of them (what fits in 8 GB)
+#   - VICTORY_VIEW_BYTES=0: the largest gain on 8 GB in issue #529 (3.3 to 8.9 fps)
+#   - VICTORY_PIPELINE_BOOK=1: runs write their pipelines down, so -Warm can make them ahead
+# The Series S profile, as both of those measured.
+#
+#   scripts\play-rx6600.ps1            start the game
+#   scripts\play-rx6600.ps1 -Shaders   translate every shader of the game ahead (minutes; once per translator version)
+#   scripts\play-rx6600.ps1 -Warm      make the pipelines earlier runs drew with (after a first run; again after a
+#                                      driver or translator change)
+#   -Overlap                           leave VICTORY_LATE_WAIT unset (lists stay running on the card past the title's
+#                                      next submission): close-up faces and skin go missing (see below)
+#   -More @{VICTORY_X='1'}             other settings on top
+#
+# VICTORY_LATE_WAIT=0 is set by default. Issue #546 (Ryzen 5 5600): close-up skin and faces missing with it unset,
+# drawn with it at 0, because descriptor slots the title rewrites are no longer read by lists still in the air
+# (issue #545). Measured here (RX 6600, prison prologue): faces drawn, 4.7-6.8 fps and 50-65 ms of GPU a frame,
+# against faces missing, about 3.8 fps and 177 ms of GPU with it unset.
+param(
+    [string]$Exe = 'C:\Users\sayad\Downloads\Game test\game_scarlett_master.exe',
+    [switch]$Shaders,
+    [switch]$Warm,
+    [switch]$Overlap,
+    [hashtable]$More = @{}
+)
+$rx6600 = @{
+    # -Rdna2 (play.ps1), as measured, without VICTORY_TEXTURE_BUDGET_MB and VICTORY_CARD_BUFFERS_MIN_MB
+    VICTORY_RELAY = '2'; VICTORY_LATE_WAIT_LISTS = '96'; VICTORY_SUBMIT_FRAMES = '2'; VICTORY_SUBMIT_DEPTH = '32'
+    VICTORY_IDLE_LISTS = '256'; VICTORY_LIST_CEILING = '1600'; VICTORY_CARD_STEPS_POOL = '8'; VICTORY_BURY_LAG = '16'
+    VICTORY_FALLBACK_HEAPS = '1'; VICTORY_RESIDENCY = '1'; VICTORY_CARD_AWAKE = '0'
+    VICTORY_UPSCALER = '6'; VICTORY_AMBIENT = '1'; VICTORY_LANE_CORE = '1'
+    VICTORY_PORT_CONSTANTS = '1'; VICTORY_PORT_DESCRIPTORS = '1'; VICTORY_PORT_GUARD = '1'
+    # 8 GB (issue #529)
+    VICTORY_CARD_BUFFERS_MIN_KB = '64'; VICTORY_CARD_BUFFERS_MB = '1024'; VICTORY_VIEW_BYTES = '0'
+    VICTORY_PIPELINE_BOOK = '1'
+}
+if (-not $Overlap) { $rx6600.VICTORY_LATE_WAIT = '0' }
+foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
+
+# Before each start the title's saves are copied to <data_dir>\..\save-backups\<time>, so that a crash or a
+# forced close in the middle of a write cannot cost the progress; the newest 10 copies are kept.
+function Backup-Saves {
+    $toml = Join-Path $PSScriptRoot '..\victory.toml'
+    if (-not (Test-Path -LiteralPath $toml)) { return }
+    $line = Select-String -LiteralPath $toml -Pattern "^\s*data_dir\s*=\s*'([^']+)'" | Select-Object -First 1
+    if (-not $line) { return }
+    $data = $line.Matches[0].Groups[1].Value
+    $saves = Join-Path $data '7952987A\saves'
+    if (-not (Test-Path -LiteralPath $saves)) { return }
+    $root = Join-Path (Split-Path $data) 'save-backups'
+    $dest = Join-Path $root (Get-Date -Format 'yyyyMMdd-HHmmss')
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    Copy-Item -Path (Join-Path $saves '*') -Destination $dest -Recurse -Force
+    Get-ChildItem -LiteralPath $root -Directory | Sort-Object Name -Descending | Select-Object -Skip 10 |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+    Write-Host "Saves backed up to $dest"
+}
+
+if (-not ($Shaders -or $Warm)) {
+    Backup-Saves
+    & (Join-Path $PSScriptRoot 'play.ps1') -Exe $Exe -Console series-s -More $rx6600
+    exit $LASTEXITCODE
+}
+
+$root = Join-Path $PSScriptRoot '..'
+$victory = Join-Path $root 'target\diag\victory.exe'
+if (-not (Test-Path $victory)) { Write-Host "No $victory. Build it first (README.md)."; exit 1 }
+if (-not (Test-Path -LiteralPath $Exe)) { Write-Host "No $Exe."; exit 1 }
+# The same settings as a run (as play.ps1 sets them), so what is made here is what a run asks for.
+$paths = 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR', 'VICTORY_FIDELITYFX_DIR'
+Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin $paths } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+foreach ($k in $rx6600.Keys) { Set-Item "Env:$k" $rx6600[$k] }
+$code = 0
+Push-Location $root   # victory.toml is looked for here
+try {
+    if ($Shaders) {
+        # The title's shaders are in shaders.rpf, its executable and its DLLs (the upscaler's, the BVH builder's).
+        $game = Split-Path -LiteralPath (Resolve-Path -LiteralPath $Exe).Path
+        $where = @((Join-Path $game 'shaders.rpf'), (Resolve-Path -LiteralPath $Exe).Path)
+        $where += @(Get-ChildItem -LiteralPath $game -Filter *.dll | ForEach-Object { $_.FullName })
+        & $victory shaders @where
+        $code = $LASTEXITCODE
+    }
+    if ($Warm -and $code -eq 0) {
+        & $victory warm --used
+        $code = $LASTEXITCODE
+    }
+} finally { Pop-Location }
+exit $code
