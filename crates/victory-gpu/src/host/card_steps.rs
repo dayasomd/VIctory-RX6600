@@ -107,11 +107,29 @@ fn placed_order() -> bool {
 const BEHIND_PLACED: &str = "a copy at its place in a list writes what it reads, or reads or writes what it writes";
 
 /// The bytes of our buffer between reading and writing: what one submission
-/// may do this way (each place read once, however many fills take it).
-const BETWEEN: u64 = 4 << 20;
+/// may do this way (each place read once, however many fills take it):
+/// `VICTORY_CARD_STEPS_MB`, 4 unless set (1 to 64). A submission that needs
+/// more is refused whole and waits for the flights in the air; in busy
+/// streets that was about one a frame, each a 30 to 110 ms wait (16 MB took
+/// a reported run from 9-12 to 22-29 fps). Each list kept for this holds one
+/// such buffer in the card's memory.
+fn between() -> u64 {
+    static BYTES: OnceLock<u64> = OnceLock::new();
+    *BYTES.get_or_init(|| {
+        let mb = std::env::var("VICTORY_CARD_STEPS_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        mb.unwrap_or(4).clamp(1, 64) << 20
+    })
+}
 
-/// The most steps of a submission done this way.
-const MOST: usize = 12288;
+/// The most steps of a submission done this way: `VICTORY_CARD_STEPS_MOST`,
+/// 12,288 unless set.
+fn most_steps() -> usize {
+    static MOST: OnceLock<usize> = OnceLock::new();
+    *MOST.get_or_init(|| {
+        let n = std::env::var("VICTORY_CARD_STEPS_MOST").ok().and_then(|v| v.trim().parse::<usize>().ok());
+        n.unwrap_or(12288).clamp(1, 1 << 20)
+    })
+}
 
 /// How a fill's bytes get where its list reads them, if the card brings
 /// them.
@@ -291,7 +309,7 @@ fn plan(does: &[Does], stage: u32, by_order: bool, behind: &mut Option<(usize, u
         if writes.iter().any(|w| w.0 < w.1) {
             join_ranges(&mut written, writes);
         }
-        if taken.iter().filter(|t| **t).count() > MOST {
+        if taken.iter().filter(|t| **t).count() > most_steps() {
             return Err("too many steps depend on it");
         }
         for (i, d) in does.iter().enumerate() {
@@ -591,7 +609,7 @@ fn record(
     }
 }
 
-/// The list in front of a submission's, and its buffer ([`BETWEEN`] bytes).
+/// The list in front of a submission's, and its buffer ([`between`] bytes).
 struct Own {
     list: HostList,
     between: ID3D12Resource,
@@ -742,7 +760,7 @@ impl Host {
             let at = match places.get(&place) {
                 Some(&at) => at,
                 None => {
-                    if end + len as u64 > BETWEEN {
+                    if end + len as u64 > between() {
                         return Err("too much at once");
                     }
                     if !mapped(src, src + len, &mut room) {
@@ -877,7 +895,7 @@ impl Host {
             own.list.reset();
             return Some(own);
         }
-        let between = self.uav_buffer(BETWEEN)?;
+        let between = self.uav_buffer(between())?;
         name(&between, || "copies of title memory on the card".into());
         let list = self.new_list().ok()?;
         Some(Own { list, between })

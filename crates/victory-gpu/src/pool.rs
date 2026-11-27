@@ -587,7 +587,7 @@ fn made_now(texture: &ID3D12Resource) {
     let begun = crate::host::submissions().0;
     NEWEST_BEGUN.fetch_max(begun, Ordering::Relaxed);
     let mut unseen = UNSEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let finished = crate::host::submissions().1;
+    let finished = crate::host::card_ran();
     // Those every submission begun before them has left behind are no
     // one's concern any more (and a raw pointer may come again).
     unseen.retain(|_, b| *b > finished);
@@ -603,7 +603,7 @@ static NEWEST_BEGUN: AtomicU64 = AtomicU64::new(0);
 /// Whether a texture was made in a block while a submission begun before
 /// it may still run ([`begun_before`]).
 pub(crate) fn any_unseen() -> bool {
-    NEWEST_BEGUN.load(Ordering::Relaxed) > crate::host::submissions().1
+    NEWEST_BEGUN.load(Ordering::Relaxed) > crate::host::card_ran()
 }
 
 /// The submissions begun when `texture` was made in a block, if one of
@@ -617,7 +617,7 @@ pub(crate) fn begun_before(texture: &ID3D12Resource) -> Option<u64> {
     if !any_unseen() {
         return None;
     }
-    let finished = crate::host::submissions().1;
+    let finished = crate::host::card_ran();
     let raw = texture.as_raw() as usize;
     let unseen = UNSEEN.lock().unwrap_or_else(|e| e.into_inner());
     unseen.get(&raw).copied().filter(|&begun| begun > finished)

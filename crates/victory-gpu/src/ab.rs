@@ -3,8 +3,11 @@
 //! every so many seconds, at a present, the next phase begins; switch number
 //! n is on in the phases whose number has bit n, so that all combinations
 //! come one after another, again and again. Each phase's frame times are
-//! logged at its end (the frames of its first second left out). A switch
-//! named here does not go by its own variable any more.
+//! logged at its end (the frames of its first second left out): mean,
+//! median, nine tenths, then the 99th and 99.9th hundredths and the slowest
+//! frame, for the hitches a mean hides. A switch named here does not go by
+//! its own variable any more. `VICTORY_AB=<seconds>` alone switches nothing:
+//! its phases only measure, to compare runs of other settings the same way.
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -18,7 +21,7 @@ fn parse(text: &str) -> Option<Asked> {
     let mut parts = text.split(',').map(str::trim);
     let seconds = parts.next()?.parse::<f64>().ok().filter(|s| *s > 1.0)?;
     let switches: Vec<String> = parts.filter(|s| !s.is_empty()).map(str::to_string).collect();
-    (!switches.is_empty() && switches.len() <= 8).then_some(Asked { seconds, switches })
+    (switches.len() <= 8).then_some(Asked { seconds, switches })
 }
 
 fn asked() -> Option<&'static Asked> {
@@ -55,14 +58,17 @@ struct Phase {
     draws: u64,
 }
 
-/// The frames' mean, median and nine tenths.
-fn summary(frames: &mut [f32]) -> (f32, f32, f32) {
+/// The frames' mean, median, nine tenths, 99 and 999 thousandths, and
+/// slowest.
+fn summary(frames: &mut [f32]) -> (f32, f32, f32, f32, f32, f32) {
     if frames.is_empty() {
-        return (0.0, 0.0, 0.0);
+        return (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     }
     let mean = frames.iter().sum::<f32>() / frames.len() as f32;
     frames.sort_by(f32::total_cmp);
-    (mean, frames[frames.len() / 2], frames[frames.len() * 9 / 10])
+    let n = frames.len();
+    let at = |share: usize, of: usize| (n * share / of).min(n - 1);
+    (mean, frames[n / 2], frames[n * 9 / 10], frames[at(99, 100)], frames[at(999, 1000)], frames[n - 1])
 }
 
 /// The title's present ends on this thread. `change`: called when another
@@ -96,10 +102,11 @@ pub(crate) fn presented(change: impl Fn(&str, bool, bool)) {
     }
     let bits = |number: u64| (number % (1 << asked.switches.len())) as u32;
     let (was, will) = (bits(p.number), bits(number));
-    let (mean, median, most) = summary(&mut p.frames);
+    let (mean, median, most, p99, p999, slowest) = summary(&mut p.frames);
     let on: Vec<&str> = asked.switches.iter().enumerate().filter(|(n, _)| was >> n & 1 != 0).map(|(_, s)| s.as_str()).collect();
     tracing::info!(
-        "A/B phase {} bits {was} on [{}]: {} frames, mean {mean:.1} ms, median {median:.1}, p90 {most:.1}, {:.0} draws a frame",
+        "A/B phase {} bits {was} on [{}]: {} frames, mean {mean:.1} ms, median {median:.1}, p90 {most:.1}, {:.0} draws a frame; \
+         p99 {p99:.1}, p99.9 {p999:.1}, max {slowest:.1} ms",
         p.number,
         on.join(" "),
         p.frames.len(),
@@ -121,11 +128,16 @@ mod tests {
     fn switches_and_seconds_are_read_and_frames_summed_up() {
         let a = parse("10, VICTORY_A,VICTORY_B").unwrap();
         assert_eq!((a.seconds, a.switches), (10.0, vec!["VICTORY_A".to_string(), "VICTORY_B".to_string()]));
-        assert!(parse("10").is_none());
+        // Seconds alone: phases that only measure.
+        assert!(parse("10").is_some_and(|a| a.seconds == 10.0 && a.switches.is_empty()));
         assert!(parse("x,VICTORY_A").is_none());
         assert!(parse("0,VICTORY_A").is_none());
-        assert_eq!(summary(&mut [30.0, 10.0, 20.0]), (20.0, 20.0, 30.0));
-        assert_eq!(summary(&mut []), (0.0, 0.0, 0.0));
+        assert!(parse("10,A,B,C,D,E,F,G,H,I").is_none());
+        assert_eq!(summary(&mut [30.0, 10.0, 20.0]), (20.0, 20.0, 30.0, 30.0, 30.0, 30.0));
+        assert_eq!(summary(&mut []), (0.0, 0.0, 0.0, 0.0, 0.0, 0.0));
+        // 1000 frames of 1..=1000 ms: the hundredths land on their frames.
+        let mut frames: Vec<f32> = (1..=1000).map(|ms| ms as f32).collect();
+        assert_eq!(summary(&mut frames), (500.5, 501.0, 901.0, 991.0, 1000.0, 1000.0));
         assert_eq!(pick("VICTORY_NONE_SUCH"), None);
     }
 }

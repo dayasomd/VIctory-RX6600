@@ -2426,7 +2426,10 @@ impl HostHeap {
     /// ([`HostHeap::texture_slot_flip`]); returns how many.
     pub(crate) fn texture_slots_flip(&self) -> usize {
         use std::sync::atomic::Ordering::Relaxed;
-        let finished = crate::host::submissions().1;
+        // With VICTORY_SHOW_ON_CARD=1: once the card has run what was sent
+        // before, not once that has landed too.
+        crate::host::refresh_card_ran();
+        let finished = crate::host::card_ran();
         let ready: Vec<Flip> = {
             let mut flips = FLIPS.lock().unwrap_or_else(|e| e.into_inner());
             if flips.is_empty() {

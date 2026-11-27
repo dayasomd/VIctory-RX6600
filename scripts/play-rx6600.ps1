@@ -51,6 +51,11 @@ $rx6600 = @{
     VICTORY_PIPELINE_BOOK = '1'
 }
 if (-not $Overlap) { $rx6600.VICTORY_LATE_WAIT = '0' }
+# With lists left running: new texture slots show once the card has run what was sent before them, not once it
+# has landed (shorter grey on faces), and card steps of up to 16 MB a submission (fewer refused submissions in
+# busy streets). Same save and minutes at 1280x720: 13.7 fps median with both against 14.5 without, within the
+# run-to-run spread; new views given up because written again first 1,326 against 2,135.
+if ($Overlap) { $rx6600.VICTORY_SHOW_ON_CARD = '1'; $rx6600.VICTORY_CARD_STEPS_MB = '16' }
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 

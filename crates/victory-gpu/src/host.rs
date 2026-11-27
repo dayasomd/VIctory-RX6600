@@ -572,6 +572,74 @@ pub(crate) fn submissions() -> (u64, u64) {
     (STARTED.load(Ordering::Acquire), FINISHED.load(Ordering::Acquire))
 }
 
+/// The newest flight the card has run, counted as [`FINISHED`] counts
+/// landings (the last flight of the line's prefix the card has reached), but
+/// before the landing: the thread that lands flights notes it when it takes
+/// them ([`note_card_ran`]), and [`refresh_card_ran`] looks at the line.
+static CARD_RAN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Whether texture slots held back from lists sent before their texture was
+/// made ([`crate::pool::begun_before`], `crate::descriptor::host::show_new_later`)
+/// show it once the card has run those lists, not once they have landed
+/// (`VICTORY_SHOW_ON_CARD=1`; off: as before; A/B-able). Those lists read the
+/// slot on the card, and no more once it has run them; the landing after it
+/// (fetching and merging what they wrote) is the CPU's. With flights in the air
+/// a new texture stayed neutral for the landing too: close-up skin shown grey
+/// for 0.1 to 2 s, every time a face's texture was made again.
+pub(crate) fn show_on_card() -> bool {
+    #[cfg(feature = "diagnostics")]
+    if let Some(on) = crate::ab::pick("VICTORY_SHOW_ON_CARD") {
+        return on;
+    }
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_SHOW_ON_CARD").is_some_and(|v| v == "1"))
+}
+
+/// [`submissions`]'s finished, or with [`show_on_card`] the newest flight
+/// the card has run if that is later: what lists sent before a texture was
+/// made have all done on the card.
+pub(crate) fn card_ran() -> u64 {
+    let finished = FINISHED.load(Ordering::Acquire);
+    if show_on_card() { CARD_RAN.load(Ordering::Acquire).max(finished) } else { finished }
+}
+
+/// Notes the last flight among `taken`, a prefix of the line the card has
+/// run (as [`landable`] takes them).
+fn note_card_ran(taken: &[Late]) {
+    if let Some(last) = taken.iter().rev().find_map(|l| match l {
+        Late::Run(flight) => Some(flight.number),
+        _ => None,
+    }) {
+        CARD_RAN.fetch_max(last, Ordering::Release);
+    }
+}
+
+/// With [`show_on_card`]: what the card has reached of the flights still in
+/// the line, as the thread that lands them would take them. Skipped while
+/// another thread holds the line.
+pub(crate) fn refresh_card_ran() {
+    if !show_on_card() {
+        return;
+    }
+    let Some(host) = host() else { return };
+    let Ok(line) = LINE.try_lock() else { return };
+    // SAFETY: a plain query.
+    let completed = unsafe { host.fence.GetCompletedValue() };
+    let mut last = None;
+    for item in &line.line {
+        if let Late::Run(flight) = item {
+            if flight.fence > completed {
+                break;
+            }
+            last = Some(flight.number);
+        }
+    }
+    drop(line);
+    if let Some(last) = last {
+        CARD_RAN.fetch_max(last, Ordering::Release);
+    }
+}
+
 /// Drops `object` once every submission running now has finished: at once
 /// if none is.
 pub(crate) fn retire<T: 'static>(object: T) {
@@ -3668,6 +3736,7 @@ fn relay_worker() {
                 }
                 line.settling = true;
                 let items: Vec<Late> = line.line.drain(..n).collect();
+                note_card_ran(&items);
                 line.in_hand = items
                     .iter()
                     .filter_map(|l| match l {
