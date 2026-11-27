@@ -50,7 +50,8 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
     // spares while the system is short of memory, and idle blocks let go now,
     // not at the pool's next allocation.)
     let pressure = crate::residency::pressured();
-    let limit = spares(memory, crate::host::keep_freed() && !pressure);
+    let host_low = crate::residency::host_room_low();
+    let limit = if host_low { SPARE } else { spares(memory, crate::host::keep_freed() && !pressure) };
     SPARES.store(limit, Ordering::Relaxed);
     let tick = now();
     if let Ok(mut pool) = TEXTURES.try_lock() {
@@ -59,7 +60,7 @@ pub(crate) fn room(memory: Option<[u64; 4]>) {
     if let Ok(mut pool) = STAGING.try_lock() {
         let staging_limit = if crate::residency::critical_commit() {
             0
-        } else if pressure {
+        } else if pressure || host_low {
             1
         } else {
             limit
@@ -74,6 +75,15 @@ fn spares(memory: Option<[u64; 4]>, keep: bool) -> usize {
         _ => SPARE,
     }
 }
+
+/// Empty blocks let go to Windows, and their bytes, since the start (both
+/// pools: a texture block and a staging block are the PC's memory alike).
+static LET_GO: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+pub(crate) fn let_go() -> [u64; 2] {
+    [LET_GO[0].load(Ordering::Relaxed), LET_GO[1].load(Ordering::Relaxed)]
+}
+
 
 /// Milliseconds until a piece given back is used again. (It was three
 /// frames, a tenth of a second while the title shows a loading screen at 30
@@ -339,6 +349,8 @@ impl<B: Clone> Pool<B> {
                     spare += 1;
                     if spare > most {
                         *block = None;
+                        LET_GO[0].fetch_add(1, Ordering::Relaxed);
+                        LET_GO[1].fetch_add(BLOCK, Ordering::Relaxed);
                     }
                 }
             }
