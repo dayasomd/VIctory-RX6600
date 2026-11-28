@@ -91,6 +91,8 @@ if ($Overlap) { $rx6600.VICTORY_THIN_THREADS = '6' }
 # off in the same build, within the spread; kept, less kernel work. VICTORY_STORE_BESIDE=1 71.4 ms; Mandy's 6-core
 # bundle (JOIN_PARTS=24, JOIN_LISTS=128, CARD_WINDOWS_MB=256, LAND_SKIP/THREADS=4, ASK_EARLY=2, THIN_THREADS=4, ...)
 # 75.9 ms: both kept out.
+# Mouse-look with keyboard and mouse, F2 toggles it; -More @{VICTORY_KBM_GTA='0'} turns it off.
+$rx6600.VICTORY_KBM_GTA = '1'
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
