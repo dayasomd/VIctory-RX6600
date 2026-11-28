@@ -34,7 +34,7 @@
 # way and kept out: VICTORY_LATE_WAIT=1 347 ms, VICTORY_PORT_CONSTANTS=0 350 ms; VICTORY_LANE_CORE,
 # VICTORY_PORT_JOURNAL and VICTORY_MAP_THREADS within 4 % either way (VICTORY_AB at the native size).
 param(
-    [string]$Exe = 'C:\Users\sayad\Downloads\Game test\game_scarlett_master.exe',
+    [string]$Exe = '',   # default: game_scarlett_master.exe in victory.toml's game_dir
     [switch]$Shaders,
     [switch]$Warm,
     [switch]$All,
@@ -42,6 +42,12 @@ param(
     [switch]$Overlap,
     [hashtable]$More = @{}
 )
+if (-not $Exe) {
+    $toml = Join-Path $PSScriptRoot '..\victory.toml'
+    $dir = if (Test-Path -LiteralPath $toml) { Select-String -LiteralPath $toml -Pattern "^\s*game_dir\s*=\s*'([^']+)'" | Select-Object -First 1 } else { $null }
+    if (-not $dir) { Write-Host 'No game_dir in victory.toml (copy victory.example.toml), or pass -Exe <path of game_scarlett_master.exe>.'; exit 1 }
+    $Exe = Join-Path $dir.Matches[0].Groups[1].Value 'game_scarlett_master.exe'
+}
 $rx6600 = @{
     # -Rdna2 (play.ps1), as measured, without VICTORY_TEXTURE_BUDGET_MB and VICTORY_CARD_BUFFERS_MIN_MB
     VICTORY_RELAY = '2'; VICTORY_LATE_WAIT_LISTS = '96'; VICTORY_SUBMIT_FRAMES = '2'; VICTORY_SUBMIT_DEPTH = '32'

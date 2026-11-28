@@ -1,3 +1,47 @@
+# VIctory on an RX 6600 (8 GB, RDNA 2)
+
+This branch, `rdna2-rx6600`, tunes VIctory for a mid-range AMD PC: **RX 6600 8 GB, Ryzen 5 5600, 32 GB RAM,
+Windows 11**. It starts from Belobug's AMD fork (`a-publier`, since removed from GitHub) with the RDNA 2 fixes
+(device-loss PRs and the `-Rdna2` preset), and adds launch settings for 8 GB cards, a fix for grey faces when CPU and
+GPU overlap, and shader fixes from other forks. No game files are included; you need your own copy.
+
+## Results (same save, same 4 minutes, prison prologue, 1280x720, Series S profile, no frame generation)
+
+| Mode | Median frame | fps | Notes |
+|---|---|---|---|
+| Correct mode (`play-rx6600.cmd`) | ~146 ms | ~7 | faces always right; CPU and GPU take turns |
+| **Fast mode (`play-rx6600-fast.cmd`)** | **70.7 ms** | **14.1** | CPU and GPU overlap; textures capped at 512 px; close-up faces can rarely show grey |
+| Same fast mode on VIctory-NVIDIA (trustno1-coder), built from source | ~104 ms | ~9.6 | for comparison |
+
+The limit is the CPU, not the card: one thread (`victory-submit`) spends ~70 ms of each frame keeping the console's
+shared memory in step with the PC's two (copy checks, uploads, write tracking). The GPU needs ~12 ms.
+
+## How to play
+
+1. Build: `cargo build --locked --profile diag -p victory --features diagnostics`
+2. Copy `victory.example.toml` to `victory.toml` and set `game_dir` (and `cache_dir` / `data_dir`) to folders outside
+   the repository.
+3. Once: `scripts\play-rx6600.cmd -Shaders`, then `scripts\play-rx6600.cmd -Warm -All` (all pipelines, ~20 minutes).
+4. Double-click `scripts\play-rx6600-fast.cmd`. Saves are backed up before every start.
+
+More in [PLAYING.md](PLAYING.md). Each setting's measurement is in the comments of `scripts/play-rx6600.ps1`.
+
+## What changed here
+
+- **`VICTORY_SHOW_ON_CARD`**: new texture slots show once the card has run what came before them, so faces are not
+  left grey while lists are still in the air.
+- **`VICTORY_CARD_STEPS_MB` / `VICTORY_CARD_STEPS_MOST`**: tunable size of the steps done on the card.
+- **8 GB launch profile** (`scripts/play-rx6600.ps1`): no fixed texture budget, 1 GB of card buffers, `VIEW_BYTES=0`,
+  1280x720, 24 ms pipeline wait, renderer port 1 off, textures capped at 512 px in fast mode.
+- **From crossducking/RAZDA4A-XEN PR #5**: three shader translator fixes (V.V., DexNom), anisotropic point-mip
+  samplers (Flare), a pipeline-cache race fix (Mehmet Güneş); translator version 3.
+- **Diagnostics**: p99 / p99.9 / max in the in-run A/B, a split of the refresh flushes, `VICTORY_WIDE_THREADS`.
+
+Measured and left out (slower or no change here): `VICTORY_LATE_WAIT=1`, wider helper pools, longer guard rests, more
+landing threads, 3 queued frames (same speed, a frame more input lag), RAZDA4A's 8 GB VRAM-fit profile, RAZDA4A-XEN
+wave 7.
+
+---
 # VIctory on an RX 7900 XTX
 
 A fork of [VIctory](https://github.com/Marvisak/VIctory), a compatibility layer
