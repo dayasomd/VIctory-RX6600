@@ -107,8 +107,25 @@ function Backup-Saves {
     Write-Host "Saves backed up to $dest"
 }
 
+# Each play session's log also goes to <data_dir>\..\logs\play-<time>.log (VICTORY_LOG_FILE), so that a session can
+# be read afterwards (memory over time, slow moments); the newest 5 are kept.
+function Set-LogFile {
+    if ($rx6600.ContainsKey('VICTORY_LOG_FILE')) { return }
+    $toml = Join-Path $PSScriptRoot '..\victory.toml'
+    if (-not (Test-Path -LiteralPath $toml)) { return }
+    $line = Select-String -LiteralPath $toml -Pattern "^\s*data_dir\s*=\s*'([^']+)'" | Select-Object -First 1
+    if (-not $line) { return }
+    $root = Join-Path (Split-Path $line.Matches[0].Groups[1].Value) 'logs'
+    New-Item -ItemType Directory -Force $root | Out-Null
+    Get-ChildItem -LiteralPath $root -Filter 'play-*.log' | Sort-Object Name -Descending | Select-Object -Skip 4 |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+    $rx6600.VICTORY_LOG_FILE = Join-Path $root "play-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
+    Write-Host "Log: $($rx6600.VICTORY_LOG_FILE)"
+}
+
 if (-not ($Shaders -or $Warm)) {
     Backup-Saves
+    Set-LogFile
     & (Join-Path $PSScriptRoot 'play.ps1') -Exe $Exe -Console series-s -More $rx6600
     exit $LASTEXITCODE
 }

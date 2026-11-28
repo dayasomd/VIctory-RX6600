@@ -17,12 +17,23 @@ const CAP: LevelFilter = if cfg!(feature = "diagnostics") {
     LevelFilter::INFO
 };
 
+/// `VICTORY_LOG_FILE=<path>`: the same lines also go to that file (created
+/// or truncated, without colours), so a play session can be read afterwards.
 pub fn init(default_level: &str) {
     let filter = std::env::var("VICTORY_LOG")
         .or_else(|_| std::env::var("RUST_LOG"))
         .ok()
         .and_then(|v| EnvFilter::try_new(v).ok())
         .unwrap_or_else(|| EnvFilter::new(default_level));
+    let file = std::env::var_os("VICTORY_LOG_FILE")
+        .filter(|p| !p.is_empty())
+        .and_then(|p| std::fs::File::create(p).ok())
+        .map(|f| {
+            tracing_subscriber::fmt::layer()
+                .with_target(true)
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(std::io::LineWriter::new(f)))
+        });
     let _ = tracing_subscriber::registry()
         .with(CAP)
         .with(filter)
@@ -31,5 +42,6 @@ pub fn init(default_level: &str) {
                 .with_target(true)
                 .with_writer(std::io::stderr),
         )
+        .with(file)
         .try_init();
 }
