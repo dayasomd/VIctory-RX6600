@@ -11,6 +11,8 @@
 #
 #   scripts\play-rx6600.ps1            start the game
 #   scripts\play-rx6600.ps1 -Shaders   translate every shader of the game ahead (minutes; once per translator version)
+#   scripts\play-rx6600.ps1 -Warm -All every pipeline the title ever created (about 88,000: 20 minutes here), not
+#                                      only those earlier runs drew with
 #   scripts\play-rx6600.ps1 -Warm      make the pipelines earlier runs drew with (after a first run; again after a
 #                                      driver or translator change)
 #   -Output 1664x936|1920x1080|native  the size the title renders to (default 1280x720, see below; native: the
@@ -35,6 +37,7 @@ param(
     [string]$Exe = 'C:\Users\sayad\Downloads\Game test\game_scarlett_master.exe',
     [switch]$Shaders,
     [switch]$Warm,
+    [switch]$All,
     [ValidateSet('1280x720', '1664x936', '1920x1080', 'native')][string]$Output = '1280x720',
     [switch]$Overlap,
     [hashtable]$More = @{}
@@ -117,7 +120,7 @@ try {
         $code = $LASTEXITCODE
     }
     if ($Warm -and $code -eq 0) {
-        & $victory warm --used
+        if ($All) { & $victory warm } else { & $victory warm --used }
         $code = $LASTEXITCODE
     }
 } finally { Pop-Location }
