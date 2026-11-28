@@ -1,11 +1,11 @@
-﻿# Playing on this PC (RX 6600 8 GB, Ryzen 5 5600, 32 GB)
+# Playing on this PC (RX 6600 8 GB, Ryzen 5 5600, 32 GB)
 
 Double-click one of these in `scripts\`, then press Enter at the start screen. The game continues from your last
 save; your saves are copied to `%LOCALAPPDATA%\victory-rdna2\save-backups` before every start (newest 10 kept).
 
 | Launcher | What you get (prison prologue, 1280x720) |
 |---|---|
-| `play-rx6600-fast.cmd` (recommended) | ~14 fps median (70.7 ms), worst frame ~0.7 s, textures capped at 512 px; close-up faces can rarely show grey |
+| `play-rx6600-fast.cmd` (recommended) | ~14.5 fps median (67-69 ms in the house test, about 10-12 outdoors), worst frame ~0.6 s, textures capped at 512 px; close-up faces can rarely show grey |
 | `play-rx6600.cmd` | ~6 fps, faces always right |
 
 - The first start after a driver update or rebuild is black and slow for a few minutes while pipelines are built.

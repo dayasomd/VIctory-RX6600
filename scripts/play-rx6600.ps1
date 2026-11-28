@@ -81,7 +81,9 @@ if ($Overlap) { $rx6600.VICTORY_THIN_THREADS = '6' }
 # 128 lists in flight before the submitting thread waits for the card (-Rdna2's 96): house save, medians 68.1 / 69.2 ms
 # and p99 125 / 88 ms, against 79.1 / 81.5 and 82.2 / 81.1 ms (p99 95-144) for two runs at 96 around it; peak VRAM
 # 6.66 GB against 6.32; a second run at 128: 66.6 / 67.7 ms. 160 lists 72.2, 192 lists 71.4 ms (7.0 GB VRAM): no better.
-# VICTORY_SYNC_FINE=1 in the same series: 79.1 / 81.2 ms, kept out.
+# VICTORY_SYNC_FINE=1 in the same series: 79.1 / 81.2 ms, kept out. With 128 lists: VICTORY_INPLACE=1 68.2 / 70.1 ms against
+# 72.7 (within the spread; level 2 must not be combined with late wait, so it is not tried here); a fat-LTO, one-unit,
+# x86-64-v3 build 70.6 / 68.8 against 69.3 / 69.1: both kept out.
 if ($Overlap) { $rx6600.VICTORY_LATE_WAIT_LISTS = '128' }
 # The ambient stand-in for the title's ray-traced light at twice its estimate (VICTORY_AMBIENT=2, was 1): the house
 # save's living room went from nearly black to lit (screenshots of the same TV scene); -More @{VICTORY_AMBIENT='1'}
