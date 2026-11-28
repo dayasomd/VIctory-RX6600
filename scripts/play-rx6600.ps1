@@ -88,7 +88,9 @@ if ($Overlap) { $rx6600.VICTORY_LATE_WAIT_LISTS = '128' }
 # A slot written with another texture keeps showing the old one of the same dimension until the new one is up
 # (VICTORY_KEEP_SHOWN=2; 1 keeps only one of the same kind, else the slot reads as zeros: black). Against skin going
 # black for seconds mid-scene in fast mode. House save: 69.4 against 67.5 ms, same VRAM; slots kept 7,767 against 3,485.
-if ($Overlap) { $rx6600.VICTORY_KEEP_SHOWN = '2' }
+# Taken back out after a play session: open world with it, the card went to 7,151 MB against a 6,712 MB budget,
+# about 8 fps with smeared surfaces (the old textures kept for slots cannot be let go).
+# if ($Overlap) { $rx6600.VICTORY_KEEP_SHOWN = '2' }
 # The ambient stand-in for the title's ray-traced light at twice its estimate (VICTORY_AMBIENT=2, was 1): the house
 # save's living room went from nearly black to lit (screenshots of the same TV scene); -More @{VICTORY_AMBIENT='1'}
 # brings back the darker look if outdoors comes out too bright.
