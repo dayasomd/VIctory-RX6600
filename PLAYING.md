@@ -5,11 +5,12 @@ save; your saves are copied to `%LOCALAPPDATA%\victory-rdna2\save-backups` befor
 
 | Launcher | What you get (prison prologue, 1280x720) |
 |---|---|
-| `play-rx6600-fast.cmd` (recommended) | ~13-14 fps median, worst frame ~0.6 s, textures capped at 512 px; close-up faces can rarely show grey |
+| `play-rx6600-fast.cmd` (recommended) | ~14 fps median (70.7 ms), worst frame ~0.7 s, textures capped at 512 px; close-up faces can rarely show grey |
 | `play-rx6600.cmd` | ~6 fps, faces always right |
 
 - The first start after a driver update or rebuild is black and slow for a few minutes while pipelines are built.
-  To build them ahead: `scripts\play-rx6600.cmd -Warm` (and `-Shaders` after a translator change).
+  To build them ahead: `scripts\play-rx6600.cmd -Shaders`, then `scripts\play-rx6600.cmd -Warm -All` (about 20 minutes
+  the first time; `-Warm` alone only redoes the ~3,000 pipelines earlier runs drew with).
 - Sharper picture, slower: add `-Output 1664x936` or `-Output native`.
 - If the GPU resets (screen freezes, log shows 0x887A0007): add `-More @{VICTORY_RELAY='0'}` (stable but slow).
 - Optional smoothness: AMD Software > Fluid Motion Frames doubles the frames you see, with extra input lag.
