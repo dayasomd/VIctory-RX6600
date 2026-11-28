@@ -81,6 +81,10 @@ if ($Overlap) { $rx6600.VICTORY_TEXTURE_MAX = '512' }
 # After the shader fixes (70.7 ms): VICTORY_TEXTURE_ROOM_PERCENT=95 72.6 ms, as many textures waiting for room (1,311
 # passes against 1,256, all in the first ~70 s while VRAM fills); VICTORY_FILL_TITLE=2 70.0 ms, steady p99 87-90 ms
 # against 99-102, within the spread and with a read-before-written risk its notes name: both kept out.
+# VIctory-Neo's one-page fault query (on by default, VICTORY_PAGE_ASK=0 turns it off): 69.9 and 71.8 ms against 79.7
+# off in the same build, within the spread; kept, less kernel work. VICTORY_STORE_BESIDE=1 71.4 ms; Mandy's 6-core
+# bundle (JOIN_PARTS=24, JOIN_LISTS=128, CARD_WINDOWS_MB=256, LAND_SKIP/THREADS=4, ASK_EARLY=2, THIN_THREADS=4, ...)
+# 75.9 ms: both kept out.
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
