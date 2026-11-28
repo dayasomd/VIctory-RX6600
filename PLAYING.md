@@ -14,6 +14,12 @@ save; your saves are copied to `%LOCALAPPDATA%\victory-rdna2\save-backups` befor
 - Sharper picture, slower: add `-Output 1664x936` or `-Output native`.
 - If the GPU resets (screen freezes, log shows 0x887A0007): add `-More @{VICTORY_RELAY='0'}` (stable but slow).
 - Optional smoothness: AMD Software > Fluid Motion Frames doubles the frames you see, with extra input lag.
+- Every session's log is kept in `%LOCALAPPDATA%\victory-rdna2\logs` (newest 5), for finding what went wrong.
+- Fixed on 2026-11-28: the memory leak that made long sessions lag (RAM 20 -> 29 GB in an hour), trees dropping out
+  (most of it), heads without skin and black or green skin from full VRAM, and much darker interiors
+  (`VICTORY_AMBIENT=2`; if outdoors looks too bright, add `-More @{VICTORY_AMBIENT='1'}`).
+- Still open: a box flashing through walls for a frame, some trees still missing, ~10 fps in the open world and 3-5 in
+  the heaviest cutscenes.
 - Frees ~1 GB of VRAM: turn off Instant Replay and the in-game overlay in AMD Software.
 
 Measurements and the reasons for each setting are in the comments of `scripts\play-rx6600.ps1`.

@@ -53,7 +53,7 @@ $rx6600 = @{
     VICTORY_RELAY = '2'; VICTORY_LATE_WAIT_LISTS = '96'; VICTORY_SUBMIT_FRAMES = '2'; VICTORY_SUBMIT_DEPTH = '32'
     VICTORY_IDLE_LISTS = '256'; VICTORY_LIST_CEILING = '1600'; VICTORY_CARD_STEPS_POOL = '8'; VICTORY_BURY_LAG = '16'
     VICTORY_FALLBACK_HEAPS = '1'; VICTORY_RESIDENCY = '1'; VICTORY_CARD_AWAKE = '0'
-    VICTORY_UPSCALER = '6'; VICTORY_AMBIENT = '1'; VICTORY_LANE_CORE = '1'
+    VICTORY_UPSCALER = '6'; VICTORY_AMBIENT = '2'; VICTORY_LANE_CORE = '1'
     VICTORY_PORT_CONSTANTS = '1'; VICTORY_PORT_DESCRIPTORS = '1'; VICTORY_PORT_GUARD = '1'
     # 8 GB (issue #529)
     VICTORY_CARD_BUFFERS_MIN_KB = '64'; VICTORY_CARD_BUFFERS_MB = '1024'; VICTORY_VIEW_BYTES = '0'
@@ -74,6 +74,12 @@ if ($Overlap) { $rx6600.VICTORY_PIPELINE_WAIT_MS = '24'; $rx6600.VICTORY_PORT_CO
 # without. The 8 GB VRAM-fit trio of crossducking/RAZDA4A-XEN#1 (TEXTURE_ROOM_PERCENT=65, CARD_ROOM_FOR_TARGETS_MB=2048,
 # CARD_BUFFERS_MB=768) was slower here: median 82.8 ms.
 if ($Overlap) { $rx6600.VICTORY_TEXTURE_MAX = '512' }
+# Six list-translation threads, not eight, on this 6-core CPU (crossducking/RAZDA4A-XEN Wave 13's value): from the
+# house save, 79.3 / 78.4 ms medians and p99 130 / 100 ms, against 83.7 / 82.7 and 247 / 146 with eight.
+if ($Overlap) { $rx6600.VICTORY_THIN_THREADS = '6' }
+# The ambient stand-in for the title's ray-traced light at twice its estimate (VICTORY_AMBIENT=2, was 1): the house
+# save's living room went from nearly black to lit (screenshots of the same TV scene); -More @{VICTORY_AMBIENT='1'}
+# brings back the darker look if outdoors comes out too bright.
 # Measured the same way with all of the above and kept out (median of the 60 s medians, against 73.9-75.6 ms for the
 # default): VICTORY_WIDE_THREADS=4 73.9 and =6 74.8 (the refreshes' summed time grows with the threads, their wall
 # time stays at 12-14 ms: they wait on a shared lock, not for threads), VICTORY_GUARD_REST=10000 77.6 and =30000 79.7,
