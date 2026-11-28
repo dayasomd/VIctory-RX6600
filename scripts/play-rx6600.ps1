@@ -78,6 +78,9 @@ if ($Overlap) { $rx6600.VICTORY_TEXTURE_MAX = '512' }
 # default): VICTORY_WIDE_THREADS=4 73.9 and =6 74.8 (the refreshes' summed time grows with the threads, their wall
 # time stays at 12-14 ms: they wait on a shared lock, not for threads), VICTORY_GUARD_REST=10000 77.6 and =30000 79.7,
 # VICTORY_LAND_THREADS=5 76.6.
+# After the shader fixes (70.7 ms): VICTORY_TEXTURE_ROOM_PERCENT=95 72.6 ms, as many textures waiting for room (1,311
+# passes against 1,256, all in the first ~70 s while VRAM fills); VICTORY_FILL_TITLE=2 70.0 ms, steady p99 87-90 ms
+# against 99-102, within the spread and with a read-before-written risk its notes name: both kept out.
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
