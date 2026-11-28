@@ -8129,6 +8129,21 @@ fn split_line(frames: f64) {
         e[0],
         e[1] / 1e3,
     );
+    let hu: Vec<f64> = crate::draw::HEAP_UNWATCHED.iter().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+    tracing::info!(
+        "heap pass copies per frame: {:.0} of unwatched memory, {:.1} MB (copied whole each refresh); {:.0} watched, {:.1} MB",
+        hu[0],
+        hu[1] / 1e6,
+        hu[2],
+        hu[3] / 1e6,
+    );
+    let rp: Vec<f64> = REFRESH_REPEATS.iter().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+    tracing::info!(
+        "refresh repeats per frame: {:.0} refreshes flushed, {:.0} of a copy this submission flushed before, {:.0} of one an earlier submission of the frame flushed",
+        rp[0],
+        rp[1],
+        rp[2],
+    );
     let r: Vec<f64> = REFRESH_SPLIT.iter().map(|n| n.swap(0, Ordering::Relaxed) as f64 / 1e6 / frames).collect();
     tracing::info!(
         "refresh flushes per frame: {:.1} ms asking ahead, {:.1} on the threads (wall); threads' sum: {:.1} ms known to copy nothing, {:.1} the others",
@@ -8249,6 +8264,44 @@ struct Batch {
     /// `ahead` holds everything the submission refreshes
     /// ([`Batch::refresh_front`]).
     front: bool,
+    /// Copies (by address) whose refresh this submission flushed already
+    /// (diagnostics: [`REFRESH_REPEATS`]).
+    #[cfg(feature = "diagnostics")]
+    flushed: std::collections::HashSet<usize>,
+}
+
+/// Since the last frame-rate line: refreshes flushed, those of a copy this
+/// submission flushed before, those of a copy an earlier submission of the
+/// same frame flushed.
+#[cfg(feature = "diagnostics")]
+static REFRESH_REPEATS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+#[cfg(feature = "diagnostics")]
+impl Batch {
+    /// Counts the refreshes of `keys` (copies by address) into [`REFRESH_REPEATS`].
+    fn note_flushed(&mut self, keys: impl Iterator<Item = usize>) {
+        use std::sync::atomic::Ordering::Relaxed;
+        static FRAME: std::sync::Mutex<(u64, Option<std::collections::HashSet<usize>>)> = std::sync::Mutex::new((u64::MAX, None));
+        let frame = crate::frame::current();
+        let mut f = FRAME.lock().unwrap_or_else(|e| e.into_inner());
+        if f.0 != frame {
+            f.0 = frame;
+            f.1.get_or_insert_with(Default::default).clear();
+        }
+        let in_frame = f.1.get_or_insert_with(Default::default);
+        let (mut all, mut here, mut earlier) = (0u64, 0u64, 0u64);
+        for key in keys {
+            all += 1;
+            if !self.flushed.insert(key) {
+                here += 1;
+            } else if !in_frame.insert(key) {
+                earlier += 1;
+            }
+        }
+        REFRESH_REPEATS[0].fetch_add(all, Relaxed);
+        REFRESH_REPEATS[1].fetch_add(here, Relaxed);
+        REFRESH_REPEATS[2].fetch_add(earlier, Relaxed);
+    }
 }
 
 /// Whether the copies that a submission's shaders write are brought up to
@@ -8811,6 +8864,8 @@ impl Batch {
             FLUSHES[0].fetch_add(1, Ordering::Relaxed);
             FLUSHES[1].fetch_add(spans.len() as u64, Ordering::Relaxed);
         }
+        #[cfg(feature = "diagnostics")]
+        self.note_flushed(spans.iter().map(|s| std::sync::Arc::as_ptr(&s.0) as usize));
         let _flush = crate::timeline::span("refreshes of copies");
         let started = std::time::Instant::now();
         let before = [0, 2].map(|i| PREPARING[i].load(Ordering::Relaxed));
@@ -8974,6 +9029,11 @@ impl Batch {
         }
         #[cfg(feature = "diagnostics")]
         let (began, all) = (std::time::Instant::now(), self.refreshes.len());
+        #[cfg(feature = "diagnostics")]
+        {
+            let keys: Vec<usize> = self.refreshes.iter().map(|r| std::sync::Arc::as_ptr(&r.0) as usize).collect();
+            self.note_flushed(keys.into_iter());
+        }
         let _flush = crate::timeline::span("refreshes of copies");
         self.flush_all();
         #[cfg(feature = "diagnostics")]

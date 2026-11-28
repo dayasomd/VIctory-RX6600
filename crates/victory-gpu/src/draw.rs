@@ -594,6 +594,12 @@ pub(crate) static HEAP_BUFFER_MICROS: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "diagnostics")]
 pub(crate) static HEAP_SPLIT: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 
+/// Since the last frame line, of the copies the heap's pass refreshes: those
+/// of memory that is not write-watched (copied whole by every refresh) and
+/// their bytes, then the watched ones and their bytes.
+#[cfg(feature = "diagnostics")]
+pub(crate) static HEAP_UNWATCHED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
 /// Passes after which every buffer slot of the heap was looked at again.
 const HEAP_ROUND: u64 = 16;
 
@@ -1000,6 +1006,12 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
                 continue;
             }
             next_unwatched.insert(id, (frame, *from, *to));
+        }
+        #[cfg(feature = "diagnostics")]
+        {
+            let i = if shadow.unwatched() { 0 } else { 2 };
+            HEAP_UNWATCHED[i].fetch_add(1, Ordering::Relaxed);
+            HEAP_UNWATCHED[i + 1].fetch_add((*to).min(*from + shadow.left(*from)).saturating_sub(*from) as u64, Ordering::Relaxed);
         }
         found.push((shadow.clone(), *from, (*to).min(*from + shadow.left(*from))));
     }
