@@ -60,6 +60,11 @@ if ($Overlap) { $rx6600.VICTORY_SHOW_ON_CARD = '1'; $rx6600.VICTORY_CARD_STEPS_M
 # port 1 is off (in place it stalled heavy streets in another fork's captures). Same save and minutes:
 # slowest frame 562 ms and p99 467 ms with both, against 1,942 and 805 without; median 71 against 74 ms.
 if ($Overlap) { $rx6600.VICTORY_PIPELINE_WAIT_MS = '24'; $rx6600.VICTORY_PORT_CONSTANTS = '0' }
+# Streamed textures capped at 512 a side from the start (not 1024 until 92 % of the VRAM budget): after the full
+# pipeline warm-up, same save and minutes, median 73.5 ms, p99 374 ms, slowest 612 ms, against 75.9 / 978 / 1,664
+# without. The 8 GB VRAM-fit trio of crossducking/RAZDA4A-XEN#1 (TEXTURE_ROOM_PERCENT=65, CARD_ROOM_FOR_TARGETS_MB=2048,
+# CARD_BUFFERS_MB=768) was slower here: median 82.8 ms.
+if ($Overlap) { $rx6600.VICTORY_TEXTURE_MAX = '512' }
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
