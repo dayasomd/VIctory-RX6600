@@ -85,6 +85,10 @@ if ($Overlap) { $rx6600.VICTORY_THIN_THREADS = '6' }
 # 72.7 (within the spread; level 2 must not be combined with late wait, so it is not tried here); a fat-LTO, one-unit,
 # x86-64-v3 build 70.6 / 68.8 against 69.3 / 69.1: both kept out.
 if ($Overlap) { $rx6600.VICTORY_LATE_WAIT_LISTS = '128' }
+# A slot written with another texture keeps showing the old one of the same dimension until the new one is up
+# (VICTORY_KEEP_SHOWN=2; 1 keeps only one of the same kind, else the slot reads as zeros: black). Against skin going
+# black for seconds mid-scene in fast mode. House save: 69.4 against 67.5 ms, same VRAM; slots kept 7,767 against 3,485.
+if ($Overlap) { $rx6600.VICTORY_KEEP_SHOWN = '2' }
 # The ambient stand-in for the title's ray-traced light at twice its estimate (VICTORY_AMBIENT=2, was 1): the house
 # save's living room went from nearly black to lit (screenshots of the same TV scene); -More @{VICTORY_AMBIENT='1'}
 # brings back the darker look if outdoors comes out too bright.
