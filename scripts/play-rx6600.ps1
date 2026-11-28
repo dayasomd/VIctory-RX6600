@@ -56,6 +56,10 @@ if (-not $Overlap) { $rx6600.VICTORY_LATE_WAIT = '0' }
 # busy streets). Same save and minutes at 1280x720: 13.7 fps median with both against 14.5 without, within the
 # run-to-run spread; new views given up because written again first 1,326 against 2,135.
 if ($Overlap) { $rx6600.VICTORY_SHOW_ON_CARD = '1'; $rx6600.VICTORY_CARD_STEPS_MB = '16' }
+# And against hitches: a pipeline still being made is waited for at most 24 ms a frame (not 500), and renderer
+# port 1 is off (in place it stalled heavy streets in another fork's captures). Same save and minutes:
+# slowest frame 562 ms and p99 467 ms with both, against 1,942 and 805 without; median 71 against 74 ms.
+if ($Overlap) { $rx6600.VICTORY_PIPELINE_WAIT_MS = '24'; $rx6600.VICTORY_PORT_CONSTANTS = '0' }
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
