@@ -40,6 +40,7 @@ param(
     [switch]$All,
     [ValidateSet('1280x720', '1664x936', '1920x1080', 'native')][string]$Output = '1280x720',
     [switch]$Overlap,
+    [switch]$SkipMenu,
     [hashtable]$More = @{}
 )
 if (-not $Exe) {
@@ -93,6 +94,9 @@ if ($Overlap) { $rx6600.VICTORY_THIN_THREADS = '6' }
 # 75.9 ms: both kept out.
 # Mouse-look with keyboard and mouse, F2 toggles it; -More @{VICTORY_KBM_GTA='0'} turns it off.
 $rx6600.VICTORY_KBM_GTA = '1'
+# -SkipMenu: Enter is pressed every 4 s from 20 s to 72 s after the start (diagnostics build), through the start
+# screen and menus to the save.
+if ($SkipMenu) { $rx6600.VICTORY_KEYS = ((20..72 | Where-Object { $_ % 4 -eq 0 } | ForEach-Object { "${_}:Enter" }) -join ',') }
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
