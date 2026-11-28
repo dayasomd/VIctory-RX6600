@@ -8067,6 +8067,28 @@ impl Split {
     }
 }
 
+/// Since the last frame-rate line, nanoseconds of the flushes of refreshes:
+/// the write-watch asking ahead, the threads' part (wall), and of the
+/// threads' summed time the refreshes known to copy nothing and the others.
+#[cfg(feature = "diagnostics")]
+static REFRESH_SPLIT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+
+/// Counts into [`REFRESH_SPLIT`].
+#[cfg(feature = "diagnostics")]
+struct RefreshSplit(std::cell::Cell<std::time::Instant>);
+
+#[cfg(feature = "diagnostics")]
+impl RefreshSplit {
+    fn begin() -> RefreshSplit {
+        RefreshSplit(std::cell::Cell::new(std::time::Instant::now()))
+    }
+
+    fn part(&self, i: usize) {
+        let now = std::time::Instant::now();
+        REFRESH_SPLIT[i].fetch_add((now - self.0.replace(now)).as_nanos() as u64, Ordering::Relaxed);
+    }
+}
+
 /// The split of the preparing, per frame, for the frame-rate line.
 #[cfg(feature = "diagnostics")]
 fn split_line(frames: f64) {
@@ -8106,6 +8128,14 @@ fn split_line(frames: f64) {
         ms[15],
         e[0],
         e[1] / 1e3,
+    );
+    let r: Vec<f64> = REFRESH_SPLIT.iter().map(|n| n.swap(0, Ordering::Relaxed) as f64 / 1e6 / frames).collect();
+    tracing::info!(
+        "refresh flushes per frame: {:.1} ms asking ahead, {:.1} on the threads (wall); threads' sum: {:.1} ms known to copy nothing, {:.1} the others",
+        r[0],
+        r[1],
+        r[2],
+        r[3],
     );
     tracing::info!(
         "asking about title memory per frame, all threads: {:.0} kernel askings over {:.0} MB ({:.1} ms, {:.0} pages of 4 KiB found \
@@ -8799,10 +8829,14 @@ impl Batch {
             FLUSHES[2].fetch_add((all - spans.len()) as u64, Ordering::Relaxed);
         }
         let ahead = spans.len() > 1;
+        #[cfg(feature = "diagnostics")]
+        let rs = RefreshSplit::begin();
         if ahead {
             let ranges: Vec<(usize, usize)> = spans.iter().filter(|r| r.0.asked_ahead()).map(|r| (r.1, r.2)).collect();
             crate::watch::ask_ahead(&ranges);
         }
+        #[cfg(feature = "diagnostics")]
+        rs.part(0);
         #[cfg(feature = "diagnostics")]
         FLUSHES[3].fetch_add(spans.len() as u64, Ordering::Relaxed);
         crate::shadow::wide_each(spans.len() + due.len(), move |i| {
@@ -8812,13 +8846,22 @@ impl Batch {
                 return;
             };
             let (shadow, from, to) = &spans[i];
+            #[cfg(feature = "diagnostics")]
+            let t = std::time::Instant::now();
             if many && shadow.nothing_new(*from, *to - *from) {
                 #[cfg(feature = "diagnostics")]
-                FLUSHES[2].fetch_add(1, Ordering::Relaxed);
+                {
+                    FLUSHES[2].fetch_add(1, Ordering::Relaxed);
+                    REFRESH_SPLIT[2].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                }
                 return;
             }
             Self::update(shadow, *from, *to);
+            #[cfg(feature = "diagnostics")]
+            REFRESH_SPLIT[3].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
         });
+        #[cfg(feature = "diagnostics")]
+        rs.part(1);
         if ahead {
             crate::watch::ask_ahead_done();
         }
@@ -8962,6 +9005,8 @@ impl Batch {
         // One write-watch asking for the copies that lie close together,
         // not one per copy.
         let ahead = self.refreshes.len() > 1;
+        #[cfg(feature = "diagnostics")]
+        let rs = RefreshSplit::begin();
         if ahead {
             let started = std::time::Instant::now();
             let ranges: Vec<(usize, usize)> = self
@@ -8973,6 +9018,8 @@ impl Batch {
             crate::watch::ask_ahead(&ranges);
             PREPARING[0].fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
         }
+        #[cfg(feature = "diagnostics")]
+        rs.part(0);
         if wide_refresh() && self.refreshes.len() >= 4 {
             // Each copy on its own, several at a time: a copy's refresh
             // writes that copy and reads title memory, nothing of another's.
@@ -8986,12 +9033,19 @@ impl Batch {
                 let refreshes = std::mem::take(&mut self.refreshes);
                 crate::shadow::wide_each(refreshes.len(), move |i| {
                     let (shadow, from, to) = &refreshes[i];
+                    #[cfg(feature = "diagnostics")]
+                    let t = std::time::Instant::now();
                     if (refreshes.len() > FEW || beside) && shadow.nothing_new(*from, *to - *from) {
                         #[cfg(feature = "diagnostics")]
-                        FLUSHES[2].fetch_add(1, Ordering::Relaxed);
+                        {
+                            FLUSHES[2].fetch_add(1, Ordering::Relaxed);
+                            REFRESH_SPLIT[2].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                        }
                         return;
                     }
                     Self::update(shadow, *from, *to);
+                    #[cfg(feature = "diagnostics")]
+                    REFRESH_SPLIT[3].fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
                 });
             } else {
                 let jobs: Vec<Box<dyn FnOnce() + Send>> = self
@@ -9008,6 +9062,8 @@ impl Batch {
                 Self::update(&shadow, from, to);
             }
         }
+        #[cfg(feature = "diagnostics")]
+        rs.part(1);
         if ahead {
             crate::watch::ask_ahead_done();
         }

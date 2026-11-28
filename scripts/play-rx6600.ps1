@@ -65,6 +65,10 @@ if ($Overlap) { $rx6600.VICTORY_PIPELINE_WAIT_MS = '24'; $rx6600.VICTORY_PORT_CO
 # without. The 8 GB VRAM-fit trio of crossducking/RAZDA4A-XEN#1 (TEXTURE_ROOM_PERCENT=65, CARD_ROOM_FOR_TARGETS_MB=2048,
 # CARD_BUFFERS_MB=768) was slower here: median 82.8 ms.
 if ($Overlap) { $rx6600.VICTORY_TEXTURE_MAX = '512' }
+# Measured the same way with all of the above and kept out (median of the 60 s medians, against 73.9-75.6 ms for the
+# default): VICTORY_WIDE_THREADS=4 73.9 and =6 74.8 (the refreshes' summed time grows with the threads, their wall
+# time stays at 12-14 ms: they wait on a shared lock, not for threads), VICTORY_GUARD_REST=10000 77.6 and =30000 79.7,
+# VICTORY_LAND_THREADS=5 76.6.
 if ($Output -ne 'native') { $rx6600.VICTORY_OUTPUT = $Output }
 foreach ($k in $More.Keys) { $rx6600[$k] = $More[$k] }
 
