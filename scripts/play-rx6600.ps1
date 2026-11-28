@@ -78,6 +78,11 @@ if ($Overlap) { $rx6600.VICTORY_TEXTURE_MAX = '512' }
 # Six list-translation threads, not eight, on this 6-core CPU (crossducking/RAZDA4A-XEN Wave 13's value): from the
 # house save, 79.3 / 78.4 ms medians and p99 130 / 100 ms, against 83.7 / 82.7 and 247 / 146 with eight.
 if ($Overlap) { $rx6600.VICTORY_THIN_THREADS = '6' }
+# 128 lists in flight before the submitting thread waits for the card (-Rdna2's 96): house save, medians 68.1 / 69.2 ms
+# and p99 125 / 88 ms, against 79.1 / 81.5 and 82.2 / 81.1 ms (p99 95-144) for two runs at 96 around it; peak VRAM
+# 6.66 GB against 6.32; a second run at 128: 66.6 / 67.7 ms. 160 lists 72.2, 192 lists 71.4 ms (7.0 GB VRAM): no better.
+# VICTORY_SYNC_FINE=1 in the same series: 79.1 / 81.2 ms, kept out.
+if ($Overlap) { $rx6600.VICTORY_LATE_WAIT_LISTS = '128' }
 # The ambient stand-in for the title's ray-traced light at twice its estimate (VICTORY_AMBIENT=2, was 1): the house
 # save's living room went from nearly black to lit (screenshots of the same TV scene); -More @{VICTORY_AMBIENT='1'}
 # brings back the darker look if outdoors comes out too bright.
