@@ -10871,6 +10871,27 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
             right: width as i32,
             bottom: height as i32,
         };
+        // `VICTORY_BORDERLESS=1`: a window with no frame over the whole
+        // primary screen (borderless fullscreen), which the driver's frame
+        // generation (AMD Fluid Motion Frames) needs; the picture is
+        // stretched to it. Otherwise a framed window of the output's size.
+        if std::env::var_os("VICTORY_BORDERLESS").is_some_and(|v| v == "1") {
+            use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN, WS_POPUP};
+            return CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                CLASS,
+                w!("VIctory"),
+                WS_POPUP | WS_VISIBLE,
+                0,
+                0,
+                GetSystemMetrics(SM_CXSCREEN),
+                GetSystemMetrics(SM_CYSCREEN),
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            );
+        }
         AdjustWindowRect(&mut rect, WS_OVERLAPPEDWINDOW, false)?;
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
