@@ -109,7 +109,11 @@ if ($Overlap) { $rx6600.VICTORY_LATE_WAIT_LISTS = '128' }
 # Mouse-look with keyboard and mouse, F2 toggles it; -More @{VICTORY_KBM_GTA='0'} turns it off.
 $rx6600.VICTORY_KBM_GTA = '1'
 # -Fullscreen: a borderless window over the whole screen (needed by AMD Fluid Motion Frames), the picture stretched to it.
-if ($Fullscreen) { $rx6600.VICTORY_BORDERLESS = '1' }
+if ($Fullscreen) {
+    $rx6600.VICTORY_BORDERLESS = '1'
+    # The title frames its window again after making it: set from outside for the first 10 minutes.
+    Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'borderless.ps1')
+}
 # -SkipMenu: Enter is pressed every 4 s from 20 s to 72 s after the start (diagnostics build), through the start
 # screen and menus to the save.
 if ($SkipMenu) { $rx6600.VICTORY_KEYS = ((20..72 | Where-Object { $_ % 4 -eq 0 } | ForEach-Object { "${_}:Enter" }) -join ',') }
