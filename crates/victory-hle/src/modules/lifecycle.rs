@@ -110,7 +110,18 @@ pub extern "system" fn CreateWindowExW(
     instance: HINSTANCE,
     param: *const c_void,
 ) -> HWND {
-    let (x, y, width, height) = fit(parent, x, y, width, height);
+    let (mut x, mut y, mut width, mut height) = fit(parent, x, y, width, height);
+    // `VICTORY_BORDERLESS=1`: the title's top-level window has no frame and
+    // covers the primary screen (borderless fullscreen), which the driver's
+    // frame generation (AMD Fluid Motion Frames) needs.
+    let mut style = style;
+    if parent.is_null() && std::env::var_os("VICTORY_BORDERLESS").is_some_and(|v| v == "1") {
+        style = (style & wm::WS_VISIBLE) | wm::WS_POPUP;
+        // SAFETY: plain queries of the screen's size.
+        unsafe {
+            (x, y, width, height) = (0, 0, wm::GetSystemMetrics(wm::SM_CXSCREEN), wm::GetSystemMetrics(wm::SM_CYSCREEN));
+        }
+    }
     // SAFETY: the title's own arguments, forwarded (the size fitted).
     let hwnd = unsafe {
         wm::CreateWindowExW(
