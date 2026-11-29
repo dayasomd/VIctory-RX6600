@@ -638,13 +638,34 @@ pub(crate) struct BufferSweep {
     ranges: HeapRanges<std::sync::Arc<crate::shadow::Shadow>>,
     // Last refresh frame and covered interval for throttled, unwatched copies.
     unwatched: std::collections::HashMap<u64, (u64, u64, u64)>,
+    /// The handle each slot named when it was last looked at (0: none):
+    /// [`skip_same`].
+    handles: Vec<u64>,
 }
 
 impl Default for BufferSweep {
     fn default() -> Self {
-        Self { passes: 0, ranges: HeapRanges(Vec::new()), unwatched: Default::default() }
+        Self { passes: 0, ranges: HeapRanges(Vec::new()), unwatched: Default::default(), handles: Vec::new() }
     }
 }
+
+/// Whether a slot the title wrote since the last pass is left as it was when
+/// it names the same view-table handle it named when last looked at and was
+/// found to show a host copy then (`VICTORY_HEAP_SKIP_SAME=1`, off unless
+/// set). The handle holds the table entry and its generation, so a view made
+/// again or another view in a reused entry names another handle. Slots of
+/// the pass's own part (`heap_spread`) and full passes are looked at as
+/// before, which is what catches released resources and late host copies.
+/// After Paradoxo321/rodrion-vi 2789e16 (`VICTORY_HEAP_RECORD_FAST`).
+fn skip_same() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("VICTORY_HEAP_SKIP_SAME").is_some_and(|v| v == "1"))
+}
+
+/// Since the last frame line: slots written since the last pass, and those
+/// of them left as they were ([`skip_same`]).
+#[cfg(feature = "diagnostics")]
+pub(crate) static HEAP_SKIP_SAME: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 impl<T> HeapRanges<T> {
     fn set(&mut self, slot: u32, range: Option<(T, u64, u64)>) {
@@ -886,9 +907,31 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
     // released resource goes stale without a write, and a slot written
     // before its memory had a host copy is only made then.
     let mut kept = host.buffer_sweep.lock().unwrap_or_else(|e| e.into_inner());
-    let BufferSweep { passes, ranges, unwatched } = &mut *kept;
+    let BufferSweep { passes, ranges, unwatched, handles } = &mut *kept;
     let changed = host.buffer_changes();
     let all = *passes == 0 || (*passes % HEAP_ROUND == 0 && !heap_spread());
+    // Written again with the handle they named: as they were (`skip_same`).
+    let changed = if skip_same() && !all {
+        #[cfg(feature = "diagnostics")]
+        let before = changed.len() as u64;
+        let changed: Vec<u32> = changed
+            .into_iter()
+            .filter(|&i| {
+                let at = i as usize;
+                let same = ranges.0.get(at).is_some_and(|r| r.is_some())
+                    && handles.get(at).is_some_and(|&h| h != 0 && heap.handle(i) == Some(h));
+                !same
+            })
+            .collect();
+        #[cfg(feature = "diagnostics")]
+        {
+            HEAP_SKIP_SAME[0].fetch_add(before, Ordering::Relaxed);
+            HEAP_SKIP_SAME[1].fetch_add(before - changed.len() as u64, Ordering::Relaxed);
+        }
+        changed
+    } else {
+        changed
+    };
     let slots = if all {
         ranges.0.clear();
         host.buffer_slots()
@@ -966,6 +1009,13 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
             range
         });
         ranges.set(index, range);
+        if skip_same() {
+            let at = index as usize;
+            if at >= handles.len() {
+                handles.resize(at + 1, 0);
+            }
+            handles[at] = heap.handle(index).unwrap_or(0);
+        }
     }
     if crate::picked::on() {
         crate::picked::shown(unordered, all);

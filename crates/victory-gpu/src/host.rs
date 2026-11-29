@@ -8137,6 +8137,12 @@ fn split_line(frames: f64) {
         hu[2],
         hu[3] / 1e6,
     );
+    let ss: Vec<f64> = crate::draw::HEAP_SKIP_SAME.iter().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+    tracing::info!(
+        "heap pass slots written since the last pass per frame: {:.0}, of them {:.0} left as they were for the same handle (VICTORY_HEAP_SKIP_SAME)",
+        ss[0],
+        ss[1],
+    );
     let rp: Vec<f64> = REFRESH_REPEATS.iter().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames).collect();
     tracing::info!(
         "refresh repeats per frame: {:.0} refreshes flushed, {:.0} of a copy this submission flushed before, {:.0} of one an earlier submission of the frame flushed",
