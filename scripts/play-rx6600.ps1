@@ -42,6 +42,7 @@ param(
     [switch]$Overlap,
     [switch]$SkipMenu,
     [switch]$Fullscreen,
+    [switch]$Fsr,
     [hashtable]$More = @{}
 )
 if (-not $Exe) {
@@ -109,6 +110,18 @@ if ($Overlap) { $rx6600.VICTORY_LATE_WAIT_LISTS = '128' }
 # Mouse-look with keyboard and mouse, F2 toggles it; -More @{VICTORY_KBM_GTA='0'} turns it off.
 $rx6600.VICTORY_KBM_GTA = '1'
 # -Fullscreen: a borderless window over the whole screen (needed by AMD Fluid Motion Frames), the picture stretched to it.
+# -Fsr: AMD FSR 3 frame generation on the game's own FidelityFX upscaling (from RAZDA4A-XEN): the PC FSR upscaler
+# (VICTORY_FSR_PC=1, the game's FidelityFX path, VICTORY_UPSCALER=7) and AMD's frame generation
+# (VICTORY_FIDELITYFX_FRAMEGEN=1, HUD kept out of it). AMD's signed DLLs from the FidelityFX SDK v2.4.0 are in
+# fidelityfx-pc beside the game (a copy of %LOCALAPPDATA%\victory-rdna2\fidelityfx).
+if ($Fsr) {
+    # (Beside the game: the game process does not find them under %LOCALAPPDATA%.)
+    $rx6600.VICTORY_FIDELITYFX_DIR = Join-Path (Split-Path $Exe) 'fidelityfx-pc'
+    $rx6600.VICTORY_FSR_PC = '1'
+    $rx6600.VICTORY_UPSCALER = '7'
+    $rx6600.VICTORY_FIDELITYFX_FRAMEGEN = '1'
+    $rx6600.VICTORY_FRAMEGEN_HUDLESS = '1'
+}
 if ($Fullscreen) {
     $rx6600.VICTORY_BORDERLESS = '1'
     # The title frames its window again after making it: set from outside for the first 10 minutes.

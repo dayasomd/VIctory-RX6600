@@ -84,6 +84,17 @@ pub fn run(
         let cache = cfg.cache_subdir(&format!("images/fsr-{}-4k-sdr", preset.name()))?;
         victory_loader::load(&prepared, &cache)?
     } else {
+        // `VICTORY_FSR_PC=1`: the PC FSR upscaler serves the title's
+        // FidelityFX upscaling on any profile, which frame generation
+        // (`VICTORY_FIDELITYFX_FRAMEGEN`) feeds on (from RAZDA4A-XEN).
+        if std::env::var_os("VICTORY_FSR_PC").is_some_and(|v| v == "1") {
+            let dir = cfg.fidelityfx_dir.as_deref().context(
+                "VICTORY_FSR_PC=1 requires amd_fidelityfx_upscaler_dx12.dll. Set VICTORY_FIDELITYFX_DIR or [paths].fidelityfx_dir to its folder.",
+            )?;
+            victory_hle::modules::fidelityfx::use_host_dir(dir)
+                .map_err(anyhow::Error::msg)
+                .with_context(|| format!("loading the PC FSR upscaler from {}", dir.display()))?;
+        }
         victory_loader::load(&prepared, &images)?
     };
     // The program is mapped from the copy `load` wrote: the file's bytes
